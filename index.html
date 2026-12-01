@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ID Card Generator</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--text:#111827;--input:#e5e7eb;--muted:#6b7280;--accent:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111827;--card:#1f2937;--text:#f9fafb;--input:#374151;--muted:#9ca3af;--accent:#60a5fa}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;padding:20px}
+h1{text-align:center;margin:0 0 20px;font-size:24px}
+.wrap{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}
+.panel{background:var(--card);padding:20px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.12);width:min(380px,100%)}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input{width:100%;font:inherit;padding:9px 10px;border:0;border-radius:8px;background:var(--input);color:var(--text)}
+input[type=color]{padding:2px;height:38px;cursor:pointer}
+input[type=file]{padding:7px}
+button{width:100%;margin-top:18px;font:inherit;font-weight:600;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;cursor:pointer}
+canvas{width:min(300px,100%);height:auto;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);background:#fff}
+</style>
+</head>
+<body>
+<h1>ID Card Generator</h1>
+<div class="wrap">
+  <div class="panel">
+    <label>Organization / School name</label>
+    <input id="org" value="Sunrise Public School">
+    <label>Full name</label>
+    <input id="name" value="Rahul Sharma">
+    <label>Role / Class</label>
+    <input id="role" value="Student - Class 10">
+    <label>ID number</label>
+    <input id="idno" value="SPS2026045">
+    <label>Date of birth</label>
+    <input id="dob" type="date" value="2010-05-14">
+    <label>Phone</label>
+    <input id="phone" value="+91 98765 43210">
+    <label>Blood group</label>
+    <input id="blood" value="B+">
+    <label>Photo</label>
+    <input id="photo" type="file" accept="image/*">
+    <label>Card color</label>
+    <input id="color" type="color" value="#2563eb">
+    <button id="download">Download PNG</button>
+  </div>
+  <canvas id="card" width="400" height="620"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("card");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+let photoImg = null;
+
+function fmtDate(v) {
+  if (!v) return "";
+  const [y, m, d] = v.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  const color = $("color").value;
+
+  // Background
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+
+  // Header
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, W, 120);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center";
+  ctx.font = "bold 22px system-ui, sans-serif";
+  ctx.fillText($("org").value, W / 2, 55, W - 40);
+  ctx.font = "13px system-ui, sans-serif";
+  ctx.fillText("IDENTITY CARD", W / 2, 80);
+
+  // Photo
+  const cx = W / 2, cy = 190, r = 70;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff";
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  if (photoImg) {
+    const s = Math.max(2 * r / photoImg.width, 2 * r / photoImg.height);
+    const w = photoImg.width * s, h = photoImg.height * s;
+    ctx.drawImage(photoImg, cx - w / 2, cy - h / 2, w, h);
+  } else {
+    ctx.fillStyle = "#d1d5db";
+    ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "bold 60px system-ui, sans-serif";
+    ctx.fillText(($("name").value[0] || "?").toUpperCase(), cx, cy + 20);
+  }
+  ctx.restore();
+
+  // Name and role
+  ctx.fillStyle = "#111827";
+  ctx.font = "bold 26px system-ui, sans-serif";
+  ctx.fillText($("name").value, W / 2, 305, W - 40);
+  ctx.fillStyle = color;
+  ctx.font = "600 16px system-ui, sans-serif";
+  ctx.fillText($("role").value, W / 2, 332, W - 40);
+
+  // Details
+  const rows = [
+    ["ID No", $("idno").value],
+    ["DOB", fmtDate($("dob").value)],
+    ["Phone", $("phone").value],
+    ["Blood Group", $("blood").value],
+  ];
+  ctx.textAlign = "left";
+  rows.forEach(([label, value], i) => {
+    const y = 380 + i * 30;
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText(label, 40, y);
+    ctx.fillStyle = "#111827";
+    ctx.font = "600 15px system-ui, sans-serif";
+    ctx.fillText(": " + value, 150, y, W - 190);
+  });
+
+  // Barcode made from the ID number
+  const id = $("idno").value || " ";
+  const u = Math.min(2.5, 320 / (id.length * 14));
+  let x = (W - id.length * 14 * u) / 2;
+  ctx.fillStyle = "#111827";
+  for (const ch of id) {
+    const code = ch.charCodeAt(0);
+    for (let b = 6; b >= 0; b--) {
+      if ((code >> b) & 1) ctx.fillRect(x, 520, u, 50);
+      x += u * 2;
+    }
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "12px system-ui, sans-serif";
+  ctx.fillText(id, W / 2, 590);
+
+  // Footer
+  ctx.fillStyle = color;
+  ctx.fillRect(0, H - 12, W, 12);
+}
+
+// Live update on any input change
+document.querySelectorAll("input").forEach(el => el.addEventListener("input", draw));
+
+// Photo upload
+$("photo").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => { photoImg = img; draw(); };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+// Download
+$("download").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.download = ($("name").value || "id-card").replace(/\s+/g, "_") + ".png";
+  a.href = canvas.toDataURL("image/png");
+  a.click();
+});
+
+draw();
+</script>
+</body>
+</html>
